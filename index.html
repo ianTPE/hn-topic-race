@@ -861,6 +861,13 @@ if (LIVE) {
   $("screen").classList.toggle("compact", COMPACT);
 }
 
+// 詞少時列變高、字也變大，長名字（in-memory compute）會被截掉：縮小字級到放得下，最小到 15 列時的大小
+function fitNames() {
+  const box = $("screen"), floor = COMPACT ? 17 : 14, names = data.map(d => d.link);
+  let fs = parseFloat(box.style.getPropertyValue("--name-fs"));
+  while (fs > floor && names.some(n => n.scrollWidth > n.clientWidth + 1)) box.style.setProperty("--name-fs", `${--fs}px`);
+}
+
 // 畫布格線與實體像素 1:1 才不會糊；錄影時固定成影片尺寸
 let recording = false, screenGrid = null;
 let surface = canvas;                     // 正在用的畫布：2D 的 canvas 或 WebGL 的 #gl
@@ -1268,9 +1275,10 @@ function startRace(newLabels, newData, Wnd, cat) {
   // 每 0.7 秒一個月，最多一分鐘；資料自己指定每月幾毫秒時照它（硬體成長變化快，要慢一點）
   duration = chartSet?.msPerMonth ? labels.length * chartSet.msPerMonth : Math.min(MAX_DURATION, Math.max(6000, labels.length * MS_PER_MONTH));
   if (!LIVE) return;
-  computeLayout(chartSet ? VISIBLE : Math.min(data.length, VISIBLE));   // 長期排名列高一致，字才不會因為詞少而變大、被截掉
+  computeLayout(Math.min(data.length, VISIBLE));
   $("ticks").replaceChildren();            // 單位可能換了，刻度的字不能沿用
   buildRows();
+  fitNames();
   for (const d of data) { d.curVal = d.values[0]; d.curY = TOP; }
   progress = 0; phase = "run";
   render(0, true);
