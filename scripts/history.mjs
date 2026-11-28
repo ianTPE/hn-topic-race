@@ -63,12 +63,8 @@ for (const [name, terms] of Object.entries(GROUPS)) {
   addSet(name, terms, rows, { from: FROM, least: 1000, per: 1e6, digits: 0 });
 }
 
-// -------- 硬體：比成長，不比聲量 --------
-// 每個詞的聲量（每百萬則，滾動 6 個月）÷ 12 個月前的聲量，存成 log2，頁面畫成對數刻度的倍數（×1、×2、×4…）。
-// 分子分母都先加 GROW_FLOOR，小詞從 0 變 2 才不會變成「無限倍」。量大的老平台（x86、ARM、SSD）也收：它們討論多，但倍數不大
-// 詞庫比 15 個多，頁面每個月只顯示前 15 名，掉出去的淡出、新進的從下面滑上來
+// -------- 硬體：一次查 34 個詞，分成處理器、AI 晶片、記憶體與基礎設施三張，都比每百萬則提及數 --------
 // o 是原文（CUDA、TPU、HBM 這類要分大小寫），s 是小寫。詞的順序不影響顏色：顏色另外排，見 colorsFor()
-const GROW_LAG = 12, GROW_FLOOR = 20;
 const HW_MATCH = (col, re) => `match(${col},'${re.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')`;
 const HW = {
   "x86": HW_MATCH("s", String.raw`\b(x86(_64|-64)?|amd64|x64)\b`),
@@ -173,16 +169,14 @@ function colorsFor(data, labels, name) {
   addSet("hw", terms, rows, { from: FROM, least: 1000, per: 1e6, digits: 3 });
   const { labels, data } = sets.hw;
   delete sets.hw;
-  const grown = data.map(([t, v]) => [t, v.slice(GROW_LAG).map((x, k) => +Math.log2((x + GROW_FLOOR) / (v[k] + GROW_FLOOR)).toFixed(3))]);
   // 全放一張時 34 個詞搶 15 格，看不出方向；每個詞都要分到某一張
   const grouped = Object.values(HW_GROUPS).flat();
   if (grouped.length !== terms.length || terms.some(t => !grouped.includes(t))) throw new Error("HW_GROUPS 要剛好包含 HW 的每個詞");
   for (const [name, list] of Object.entries(HW_GROUPS)) {
-    const part = list.map(t => grown.find(g => g[0] === t)), at = labels.slice(GROW_LAG);
-    // 詞比 15 個多時，每個月都有詞進出榜，播慢一點：每個月 0.9 秒。全部都在榜上的（記憶體）照其他長期排名，一共一分鐘
-    sets[name] = { labels: at, data: part, unit: "growth", lag: GROW_LAG, colors: colorsFor(part, at, name),
-      ...(part.length > VISIBLE ? { visible: VISIBLE, msPerMonth: 900 } : {}) };
-    console.log(`${name}：${part.length} 詞，${GROW_LAG} 個月成長倍數，${at[0]} → ${at.at(-1)}`);
+    const part = list.map(t => data.find(g => g[0] === t)).map(([t, v]) => [t, v.map(x => Math.round(x))]);
+    // 詞比 15 個多時，每個月都有詞進出榜，播慢一點：每個月 0.9 秒；不超過 15 個的照其他長期排名，一共一分鐘
+    sets[name] = { labels, data: part, colors: colorsFor(part, labels, name), ...(part.length > VISIBLE ? { visible: VISIBLE, msPerMonth: 900 } : {}) };
+    console.log(`${name}：${part.length} 詞，每百萬則提及數，${labels[0]} → ${labels.at(-1)}`);
   }
 }
 

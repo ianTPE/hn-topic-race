@@ -38,22 +38,20 @@ const { PAGE, OUT, launch, ok, settle } = require("./helper.cjs");
     ok(`${name} caption is inside the canvas`, px.every(Boolean), px.join());
     await at(-0.5, 0); c = await cap(); ok(`${name} no caption before the first takeover`, c[0] && c[1] === 0, c.join());
     await at(20, 1); c = await cap(); ok(`${name} caption goes away`, c[0], c.join());
-    ok(`${name} every caption matches the numbers`, await p.evaluate(() => Object.keys(HISTORY.sets).every(s => { loadSnapshot(s); return takeovers.length >= 3 && takeovers.every(t =>
+    ok(`${name} every caption matches the numbers`, await p.evaluate(() => Object.keys(HISTORY.sets).every(s => { loadSnapshot(s); return takeovers.length >= (s === "memHist" ? 1 : 3) && takeovers.every(t =>
       data.every(d => d.values[t.i] <= t.who.values[t.i]) && data.every(d => d.values[t.i - 1] <= t.over.values[t.i - 1]) && t.at >= t.i - 1 && t.at <= t.i); })));
-    // hardware growth: three charts of at most 15 terms; every term in exactly one, its own colour, all shown, one minute
+    // hardware: three charts of at most 15 terms; every term in exactly one, its own colour, all shown, one minute
     const hwSets = ["cpuHist", "hwHist", "memHist"];
     ok(`${name} hardware terms split without overlap`, await p.evaluate(s => { const all = s.flatMap(c => Object.keys(HISTORY.sets[c].data)); return all.length === 34 && new Set(all).size === 34; }, hwSets));
     for (const c of hwSets) {
       await p.check(`input[name=category][value=${c}]`, { force: true });
       const g = await p.evaluate(() => { pause(); progress = 1; render(1, true);
         return { n: data.length, inert: data.filter(d => d.row.inert).length, colors: new Set(data.map(d => d.color)).size, first: labels[0], oneMinute: duration === 60000,
-          names: data.every(d => [...d.row.querySelectorAll("*")].every(e => e.scrollWidth <= e.clientWidth + 1)),
-          titleFits: (h => h.scrollWidth <= h.clientWidth)($("cTitle").children[0]), input: parseTerms().length,
-          title: $("cTitle").children[0].textContent, status: $("status").textContent, times: data.every(d => /^×\d+(\.\d)?$/.test(d.value.textContent)),
-          ticks: [...$("ticks").children].map(t => t.textContent), noBarAtOne: data.filter(d => d.curVal <= 0).every(d => d.row.style.getPropertyValue("--len") === "0px") }; });
-      ok(`${name} ${c} growth: all shown, own colours, ×N values, log ticks, one minute`, g.n <= 15 && g.n >= 10 && g.inert === 0 && g.colors === g.n && g.input === g.n && g.first === "2008-07" && g.oneMinute && g.times &&
-        g.ticks[0] === "×1" && g.ticks.length >= 3 && g.ticks.every(t => /^×\d+(\.\d)?$/.test(t)) && g.noBarAtOne && (name === "phone" || g.names) && g.titleFits &&
-        /growth since 2008/.test(g.title) && /how many times more/.test(g.status) && !/top 15/.test(g.status), JSON.stringify(g));
+          counts: data.every(d => /^[\d,]+$/.test(d.value.textContent)), input: parseTerms().length,
+          names: data.every(d => [...d.row.querySelectorAll("*")].every(e => e.scrollWidth <= e.clientWidth + 1)), titleFits: (h => h.scrollWidth <= h.clientWidth)($("cTitle").children[0]),
+          title: $("cTitle").children[0].textContent, sub: $("cTitle").children[1].textContent, status: $("status").textContent }; });
+      ok(`${name} ${c}: mentions per million since 2007, all shown, own colours`, g.n >= 10 && g.n <= 15 && g.inert === 0 && g.colors === g.n && g.input === g.n && g.first === "2007-07" && g.oneMinute && g.counts &&
+        (name === "phone" || g.names) && g.titleFits && /since 2007/.test(g.title) && /per million/.test(g.sub) && /mentions per million/.test(g.status) && !/top 15/.test(g.status), JSON.stringify(g));
       for (const [at, tag] of [[.45, "mid"], [1, "end"]]) {
         await p.evaluate(x => { pause(); progress = x; render(x, true); }, at); await settle(p);
         await p.screenshot({ path: `${OUT}/${name}-${c}-${tag}.png` });
@@ -76,7 +74,7 @@ const { PAGE, OUT, launch, ok, settle } = require("./helper.cjs");
     });
     ok(`${name} pool larger than 15: top 15 drawn, the rest inert, terms come and go, slower`, pool.n === 22 && pool.shown === 15 && pool.inertHidden && pool.sets >= 4 && pool.input === 15 && pool.slow && pool.fits && pool.tab && /top 15 shown each month/.test(pool.status), JSON.stringify(pool));
     await p.check("input[name=category][value=hwHist]", { force: true });
-    // growth in 3D: bars of terms at ×1 or below are flat, no GL error
+    // hardware in 3D: no GL error
     await p.check("#mode3d", { force: true }); await p.waitForTimeout(1500);
     const g3 = await p.evaluate(() => [surface.id, scene.gl.getError(), data.filter(d => d.row.inert).every(d => !scene.tex.has(d.row) || d.alpha === 0)]);
     ok(`${name} hardware in 3D`, g3[0] === "gl" && g3[1] === 0 && g3[2], g3.join());
